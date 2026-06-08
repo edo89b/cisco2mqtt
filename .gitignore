@@ -1,0 +1,12 @@
+# Segreti / config locale
+.env
+devices.json
+
+# Documentazione interna (non pubblicare)
+CLAUDE.md
+AGENTS.md
+
+# Python
+__pycache__/
+*.pyc
+*.pyo

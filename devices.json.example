@@ -1,0 +1,22 @@
+{
+  "devices": [
+    {
+      "name": "ro01",
+      "driver": "c1117",
+      "host": "192.0.2.10",
+      "user": "readonly_user",
+      "password": "CHANGE_ME",
+      "poll_interval": 30,
+      "label": "Cisco C1117 (edge router)"
+    },
+    {
+      "name": "sw01",
+      "driver": "cat3850",
+      "host": "192.0.2.20",
+      "user": "readonly_user",
+      "password": "CHANGE_ME",
+      "poll_interval": 30,
+      "label": "Cisco Catalyst 3850 (core switch)"
+    }
+  ]
+}

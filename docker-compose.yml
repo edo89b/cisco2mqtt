@@ -1,0 +1,23 @@
+services:
+  cisco2mqtt:
+    container_name: cisco2mqtt
+    restart: always
+    build:
+      context: .
+    env_file: .env
+    volumes:
+      - "./devices.json:/app/devices.json:ro"
+      - "./bridge.py:/app/bridge.py:ro"
+      - "./drivers:/app/drivers:ro"
+    # Outbound-only: apre SSH verso gli apparati e pubblica su MQTT, non resta
+    # in ascolto su nessuna porta.
+    # NOTA: `network_mode: container:<altro_container>` riusa la network
+    # namespace di un altro container (utile se solo quello ha rotta/NAT verso
+    # gli apparati). In un setup standard sostituire con una normale rete
+    # bridge/host che raggiunga sia il broker MQTT sia i device Cisco.
+    network_mode: "container:openhab_main"
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "3"
