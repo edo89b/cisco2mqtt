@@ -1,9 +1,7 @@
-"""Driver per Cisco C1117-4PLTEEA (ro01 — edge VDSL2 + LTE backup + BGP).
+"""Driver for Cisco C1117-4PLTEEA (edge VDSL2 + LTE backup + BGP).
 
-Sostituisce sia il vecchio ro01_vdsl_poller (PUT REST OH) sia i Thing
-snmp:target:ro01_*: tutto via SSH `show ...` + publish MQTT.
-
-Topic prefix: `cisco/ro01/` (gestito dal bridge).
+Collects system, interface, routing/BGP, VDSL line and cellular metrics via
+SSH `show ...` commands. Topic prefix `cisco/<name>/` is handled by the bridge.
 """
 from __future__ import annotations
 import re
@@ -11,7 +9,7 @@ import re
 from .base import CiscoDriver, first, first_int
 
 
-# ifname Cisco -> nome sanitizzato per topic/item OH (no '/')
+# Cisco ifname -> sanitized name for the MQTT topic (no '/')
 _IFACE_MAP = {
     "Et0/3/0.100": "Et030_100",
     "Vl1":         "Vl1",
@@ -42,7 +40,7 @@ class C1117Driver(CiscoDriver):
         "show cellular 0/2/0 profile",
     ]
 
-    # ---- regex pre-compilate ----
+    # ---- pre-compiled regex ----
 
     _RE_UPTIME       = re.compile(r"^(\S+) uptime is (.+?)\s*$", re.MULTILINE)
     _RE_VERSION      = re.compile(r"Cisco IOS-XE Software,?.*?Version\s+(\S+)")
@@ -51,7 +49,7 @@ class C1117Driver(CiscoDriver):
     _RE_MEM          = re.compile(r"^Processor\s+\S+\s+(\d+)\s+(\d+)\s+(\d+)", re.MULTILINE)
     _RE_ROUTES_TOTAL = re.compile(r"^Total\s+\S+\s+(\d+)", re.MULTILINE)
 
-    # iface (per interface block parsed con regex separate)
+    # iface (each interface block parsed with separate regex)
     _RE_IFACE_HEADER = re.compile(r"^(\S+) is (\S+), line protocol is (\S+)", re.MULTILINE)
     _RE_IFACE_IN_BPS = re.compile(r"5 minute input rate (\d+) bits/sec")
     _RE_IFACE_OUT_BPS= re.compile(r"5 minute output rate (\d+) bits/sec")
@@ -98,7 +96,7 @@ class C1117Driver(CiscoDriver):
     _RE_CEL_SNR      = re.compile(r"Current SNR\s*=\s*(-?\d+\.?\d*)\s*dB")
     _RE_CEL_TEMP     = re.compile(r"Current Modem Temperature\s*=\s*(\d+)\s*deg C")
 
-    # BGP peer state map (numeric -> string per uniformare con OH)
+    # BGP peer state map (numeric -> string)
     _BGP_STATE_MAP = {"1": "Idle", "2": "Connect", "3": "Active",
                       "4": "OpenSent", "5": "OpenConfirm", "6": "Established"}
 
@@ -124,9 +122,9 @@ class C1117Driver(CiscoDriver):
             d["sys/mem_free"] = m.group(3)
 
         # --- iface (3) ---
-        # Per ognuna ricerco il blocco e parso status + bps
+        # For each one, find its block and parse status + bps
         for ifname, oh_name in _IFACE_MAP.items():
-            # Sicurezza: cerco un blocco specifico per quel ifname
+            # Match a block specific to that ifname
             block_re = re.compile(
                 rf"^{re.escape(ifname)} is (\S+), line protocol is (\S+).*?"
                 r"5 minute input rate (\d+) bits/sec.*?"
@@ -150,14 +148,14 @@ class C1117Driver(CiscoDriver):
         # --- BGP ---
         if (v := first(self._RE_BGP_LOCAL_AS, out)):
             d["bgp/local_as"] = v
-        # Una sola riga peer — prendo la prima
+        # Single peer line — take the first one
         bgp_m = self._RE_BGP_LINE.search(out)
         if bgp_m:
             d["bgp/peer_remote_as"] = bgp_m.group(2)
             # Up/Down + State/PfxRcd:
             state_or_pfxrcd = bgp_m.group(3)
             if state_or_pfxrcd.isdigit():
-                # numero = prefissi ricevuti => peer Established
+                # a number = prefixes received => peer is Established
                 d["bgp/peer_state"] = "Established"
                 d["bgp/prefixes_rcvd"] = state_or_pfxrcd
             else:

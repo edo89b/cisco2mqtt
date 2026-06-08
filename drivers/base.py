@@ -1,8 +1,8 @@
-"""Base driver: SSH shell con Cisco IOS-XE + helper di parsing.
+"""Base driver: SSH shell to Cisco IOS-XE + parsing helpers.
 
-Ogni driver concreto definisce:
-  - COMMANDS: list[str] di `show ...` da eseguire ogni ciclo
-  - parse(output: str) -> dict[str, str]: mappa topic_suffix -> valore
+Each concrete driver defines:
+  - COMMANDS: list[str] of `show ...` commands to run every cycle
+  - parse(output: str) -> dict[str, str]: maps topic_suffix -> value
 """
 from __future__ import annotations
 import re
@@ -51,18 +51,18 @@ class CiscoDriver:
             self._chan = None
 
     def run(self, cmd: str, timeout: int = 30) -> str:
-        """Esegue un singolo `show ...` sulla shell aperta e ritorna stdout."""
+        """Run a single `show ...` on the open shell and return stdout."""
         if self._chan is None:
             raise RuntimeError("driver not opened")
         self._chan.send(cmd + "\n")
         return _read_until_prompt(self._chan, timeout=timeout)
 
     def collect(self) -> str:
-        """Concatena l'output di tutti i COMMANDS."""
+        """Concatenate the output of all COMMANDS."""
         return "\n".join(self.run(c) for c in self.COMMANDS)
 
     def poll(self) -> dict[str, str]:
-        """Apre la SSH, esegue COMMANDS, parsa, chiude. Ritorna dict topic→valore."""
+        """Open SSH, run COMMANDS, parse, close. Returns dict topic->value."""
         try:
             self.open()
             out = self.collect()

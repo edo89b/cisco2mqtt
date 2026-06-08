@@ -1,8 +1,8 @@
-# Segreti / config locale
+# Secrets / local config
 .env
 devices.json
 
-# Documentazione interna (non pubblicare)
+# Internal documentation (do not publish)
 CLAUDE.md
 AGENTS.md
 

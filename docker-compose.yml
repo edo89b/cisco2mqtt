@@ -9,12 +9,12 @@ services:
       - "./devices.json:/app/devices.json:ro"
       - "./bridge.py:/app/bridge.py:ro"
       - "./drivers:/app/drivers:ro"
-    # Outbound-only: apre SSH verso gli apparati e pubblica su MQTT, non resta
-    # in ascolto su nessuna porta.
-    # NOTA: `network_mode: container:<altro_container>` riusa la network
-    # namespace di un altro container (utile se solo quello ha rotta/NAT verso
-    # gli apparati). In un setup standard sostituire con una normale rete
-    # bridge/host che raggiunga sia il broker MQTT sia i device Cisco.
+    # Outbound-only: opens SSH to the devices and publishes to MQTT, it does
+    # not listen on any port.
+    # NOTE: `network_mode: container:<other_container>` reuses another
+    # container's network namespace (handy when only that one has a route/NAT
+    # to the devices). In a standard setup replace it with a normal bridge/host
+    # network that can reach both the MQTT broker and the Cisco devices.
     network_mode: "container:openhab_main"
     logging:
       driver: json-file

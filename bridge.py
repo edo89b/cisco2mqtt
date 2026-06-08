@@ -1,14 +1,12 @@
-"""cisco2mqtt — bridge SSH→MQTT multi-device per apparati Cisco IOS-XE.
+"""cisco2mqtt — multi-device SSH->MQTT bridge for Cisco IOS-XE devices.
 
-Per ogni device dichiarato in devices.json apre una thread che:
-  - apre SSH ogni POLL_INTERVAL
-  - chiama driver.poll() per ottenere dict {topic_suffix: value}
-  - publica su `cisco/<name>/<topic_suffix>` retain=True
-  - aggiorna `cisco/<name>/online` (online/offline) in base all'esito
+For each device declared in devices.json it spawns a thread that:
+  - opens SSH every POLL_INTERVAL
+  - calls driver.poll() to obtain a dict {topic_suffix: value}
+  - publishes to `cisco/<name>/<topic_suffix>` with retain=True
+  - updates `cisco/<name>/online` (online/offline) based on the outcome
 
-LWT bridge: `cisco/_bridge/online` (online/offline).
-
-Pattern analogo a /opt/docker/hikvision2mqtt/bridge.py.
+Bridge LWT: `cisco/_bridge/online` (online/offline).
 """
 from __future__ import annotations
 import json
@@ -37,10 +35,11 @@ MQTT_USER = os.environ["MQTT_USER"]
 MQTT_PASS = os.environ["MQTT_PASS"]
 MQTT_PREFIX = os.environ.get("MQTT_TOPIC_PREFIX", "cisco")
 OFFLINE_THRESHOLD = int(os.environ.get("OFFLINE_THRESHOLD", 3))
-# Self-heal: se TUTTI i device falliscono per >= questo numero di poll
-# consecutivi, la netns condivisa con openhab_main è probabilmente orfana
-# (openhab_main riavviato) → esci per farsi riavviare da `restart: always`,
-# che riaggancia la netns corrente. 0 = disabilitato. Default ~5 min @30s.
+# Self-heal: if ALL devices fail for >= this many consecutive polls, the
+# network is likely broken at a level this process can't recover in place
+# (e.g. a shared/inherited network namespace was recreated) → exit so that
+# `restart: always` restarts the container and re-attaches the current
+# namespace. 0 = disabled. Default ~5 min @30s.
 SELF_HEAL_FAILS = int(os.environ.get("SELF_HEAL_FAILS", 10))
 
 DRIVERS = {
@@ -144,12 +143,12 @@ def main():
         threading.Thread(target=dev.loop, daemon=True, name=f"{dev.name}-loop").start()
     while not stop_event.is_set():
         stop_event.wait(60)
-        # Self-heal netns orfana: esci (→ restart) solo se TUTTI i device
-        # falliscono da troppo tempo. Un singolo device down non basta.
+        # Self-heal: exit (→ restart) only if ALL devices have been failing
+        # for too long. A single device being down is not enough.
         if (SELF_HEAL_FAILS and devices
                 and all(d._fail_count >= SELF_HEAL_FAILS for d in devices)):
-            log.error("tutti i %d device falliti >=%d poll: netns probabilmente "
-                      "orfana, esco per restart", len(devices), SELF_HEAL_FAILS)
+            log.error("all %d device(s) failed >=%d polls: network likely "
+                      "broken, exiting for restart", len(devices), SELF_HEAL_FAILS)
             try:
                 mqttc.publish(f"{MQTT_PREFIX}/_bridge/online", "offline",
                               retain=True, qos=1)

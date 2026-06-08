@@ -1,9 +1,9 @@
-"""Driver per Cisco Catalyst WS-C3850-48P-S (sw01).
+"""Driver for Cisco Catalyst WS-C3850-48P-S.
 
-Publica system + env + PSU + PoE aggregati + stato per ognuna delle 54
-interfacce (48 Gi + 4 Te + 2 Po). Tutto solo via SSH (SNMP non abilitato).
+Publishes system + env + PSU + aggregated PoE + per-interface status (48 Gi +
+4 Te + 2 Po). Everything over SSH only (no SNMP required).
 
-Topic prefix: `cisco/sw01/` (gestito dal bridge).
+Topic prefix `cisco/<name>/` is handled by the bridge.
 """
 from __future__ import annotations
 import re
@@ -38,16 +38,16 @@ class Cat3850Driver(CiscoDriver):
     _RE_FAN_PS    = re.compile(r"^FAN PS-(\d+) is (\S+)", re.MULTILINE)
     _RE_TEMP_INL  = re.compile(r"^Inlet Temperature Value:\s*(\d+)", re.MULTILINE)
     _RE_TEMP_HOT  = re.compile(r"^Hotspot Temperature Value:\s*(\d+)", re.MULTILINE)
-    # PSU row: "1A  PWR-C1-715WAC       LIT21253953  OK              Good    Good     715"
+    # PSU row: "1A  PWR-C1-715WAC       SN12345678   OK              Good    Good     715"
     _RE_PSU       = re.compile(r"^\s*1([AB])\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)", re.MULTILINE)
 
-    # --- interfaces status — colonne fisse, parsing per slice posizionale ---
-    # Header esempio:
+    # --- interfaces status — fixed columns, anchored regex parsing ---
+    # Example header:
     # "Port      Name               Status       Vlan       Duplex  Speed Type"
-    # "Gi1/0/23  Switch Quadro Elet connected   113        a-full  a-100 10/100/1000BaseTX"
+    # "Gi1/0/23  Uplink to AP       connected    113        a-full  a-100 10/100/1000BaseTX"
 
     # --- power inline (PoE) ---
-    # "Gi1/0/21  auto   on         15.4    MikroTik            4     30.0"
+    # "Gi1/0/21  auto   on         15.4    IP-Camera           4     30.0"
     _RE_POE_LINE  = re.compile(
         r"^(Gi\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.{1,20}?)\s+(\S+)\s+(\S+)\s*$",
         re.MULTILINE,
@@ -86,7 +86,7 @@ class Cat3850Driver(CiscoDriver):
             d[f"psu/{slot}/poe_power"] = m.group(6)
             d[f"psu/{slot}/watts"]     = m.group(7)
 
-        # --- interfaces status: parsing posizionale ---
+        # --- interfaces status ---
         ports = self._parse_iface_status(out)
         for p in ports:
             sn = _sanitize_ifname(p["name"])
@@ -107,7 +107,7 @@ class Cat3850Driver(CiscoDriver):
             d[f"port/{sn}/poe_oper"]  = vals["oper"]
             d[f"port/{sn}/poe_w"]     = vals["watts"]
             d[f"port/{sn}/poe_device"] = vals["device"]
-        # aggregati PoE da header "Module  Available  Used  Remaining"
+        # aggregated PoE from the "Module  Available  Used  Remaining" header
         agg = re.search(r"^\s*\d+\s+(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+\.\d+)", out, re.MULTILINE)
         if agg:
             d["poe/available_w"] = agg.group(1)
@@ -117,17 +117,17 @@ class Cat3850Driver(CiscoDriver):
 
         return d
 
-    # Set di valori validi per lo stato (per ancorare il regex e riconoscere
-    # la fine della description, che è l'unico campo che può contenere spazi)
+    # Valid status values (used to anchor the regex and detect the end of the
+    # description, which is the only field that may contain spaces)
     _STATUS_VALUES = ("connected", "notconnect", "disabled", "monitoring",
                       "err-disabled", "suspended", "inactive", "dormant",
                       "down", "faulty", "linkFlapBlocked")
 
     @classmethod
     def _parse_iface_status(cls, out: str) -> list[dict]:
-        """Parse `show interfaces status` riga per riga, usando il valore di
-        Status come ancora (è bounded a un set fisso, descrizione contiene
-        spazi → unsafe slicing posizionale)."""
+        """Parse `show interfaces status` line by line, using the Status value
+        as an anchor (it is bounded to a fixed set, while the description may
+        contain spaces, making positional slicing unsafe)."""
         status_alt = "|".join(re.escape(s) for s in cls._STATUS_VALUES)
         line_re = re.compile(
             rf"^(?P<port>(?:Gi|Te|Fa|Po|Twe|Hu)\S*)\s+"
@@ -155,7 +155,7 @@ class Cat3850Driver(CiscoDriver):
 
     @classmethod
     def _parse_poe(cls, out: str) -> dict[str, dict]:
-        """Parse `show power inline` per-port lines. Solo Gi (le Te/Po non hanno PoE)."""
+        """Parse `show power inline` per-port lines. Gi only (Te/Po have no PoE)."""
         poe: dict[str, dict] = {}
         for m in cls._RE_POE_LINE.finditer(out):
             ifname = m.group(1)
